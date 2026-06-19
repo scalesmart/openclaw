@@ -224,7 +224,14 @@ class TalkModeManager internal constructor(
   fun setMainSessionKey(sessionKey: String?) {
     val trimmed = sessionKey?.trim().orEmpty()
     if (trimmed.isEmpty()) return
+    if (mainSessionKey == trimmed) return
     mainSessionKey = trimmed
+    clearConversationForTargetChange()
+    if (_isEnabled.value) {
+      _statusText.value = "Switching target..."
+      stopRealtimeRelay()
+      start()
+    }
   }
 
   /** Starts or stops continuous realtime TalkMode capture. */
@@ -521,6 +528,25 @@ class TalkModeManager internal constructor(
       completedRunStates.clear()
       completedRunTexts.clear()
     }
+    _lastAssistantText.value = null
+    _conversation.value = emptyList()
+  }
+
+  private fun clearConversationForTargetChange() {
+    pendingRunId = null
+    pendingFinal?.cancel()
+    pendingFinal = null
+    synchronized(completedRunsLock) {
+      completedRunStates.clear()
+      completedRunTexts.clear()
+    }
+    realtimeToolRuns.clear()
+    pendingRealtimeToolCalls.clear()
+    pendingRealtimeToolCompletions.clear()
+    realtimeUserEntryId = null
+    realtimeUserEntryAwaitingFinal = false
+    realtimeUserEntryAwaitingFinalStartedAtMs = null
+    realtimeAssistantEntryId = null
     _lastAssistantText.value = null
     _conversation.value = emptyList()
   }

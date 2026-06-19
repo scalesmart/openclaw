@@ -10,6 +10,8 @@ Gateway, especially when the Gateway is exposed over TLS as `wss://host:port`.
 - The Android connection screen accepts a full Gateway URL such as
   `wss://example.ts.net:8443` and parses host, port, and TLS settings from it.
 - Talk mode can target a selected session key and persist that setting.
+- Talk mode lists recent Gateway sessions in the Voice tab and restarts the
+  realtime relay when the selected target changes.
 - Talk mode can keep the screen awake while a voice session is active.
 - Android voice E2E debug runs clear stale mic/Talk state before synthetic turns.
 - Gateway Talk transcription config now falls back to `talk.realtime` provider
@@ -43,3 +45,16 @@ node scripts/run-vitest.mjs run --config test/vitest/vitest.gateway.config.ts sr
 Result from local verification: 58 Talk gateway tests passed.
 
 Android Gradle verification still requires a local Java/Android toolchain.
+
+## Provider and session routing
+
+Android Talk uses two different routing layers:
+
+- Voice/realtime provider comes from Gateway Talk config, usually
+  `talk.realtime`.
+- Agent/chat routing comes from the session key passed to `talk.session.create`
+  and agent-consult turns.
+
+By default, Android routes voice turns to its node-owned main session. Use the
+Voice tab's Talk target picker to send voice into a recent Gateway session, or
+paste a session key manually when the target is not listed.

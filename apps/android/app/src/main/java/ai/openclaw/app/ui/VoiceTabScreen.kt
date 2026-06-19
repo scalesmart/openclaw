@@ -2,6 +2,9 @@ package ai.openclaw.app.ui
 
 import ai.openclaw.app.MainViewModel
 import ai.openclaw.app.VoiceCaptureMode
+import ai.openclaw.app.chat.ChatSessionEntry
+import ai.openclaw.app.ui.chat.friendlySessionName
+import ai.openclaw.app.ui.chat.resolveCompactSessionChoices
 import ai.openclaw.app.voice.VoiceConversationEntry
 import ai.openclaw.app.voice.VoiceConversationRole
 import android.Manifest
@@ -16,6 +19,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +40,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -110,6 +115,9 @@ fun VoiceTabScreen(viewModel: MainViewModel) {
   val talkModeConversation by viewModel.talkModeConversation.collectAsState()
   val talkSessionKeyOverride by viewModel.talkSessionKeyOverride.collectAsState()
   val talkKeepScreenAwake by viewModel.talkKeepScreenAwake.collectAsState()
+  val talkSessions by viewModel.chatSessions.collectAsState()
+  val mainSessionKey by viewModel.mainSessionKey.collectAsState()
+  val isConnected by viewModel.isConnected.collectAsState()
 
   val activeConversation = if (voiceCaptureMode == VoiceCaptureMode.TalkMode) talkModeConversation else micConversation
   val hasStreamingAssistant = activeConversation.any { it.role == VoiceConversationRole.Assistant && it.isStreaming }
@@ -150,6 +158,12 @@ fun VoiceTabScreen(viewModel: MainViewModel) {
     val total = activeConversation.size + if (showThinkingBubble) 1 else 0
     if (total > 0) {
       listState.animateScrollToItem(total - 1)
+    }
+  }
+
+  LaunchedEffect(isConnected) {
+    if (isConnected) {
+      viewModel.refreshChatSessions(limit = 100)
     }
   }
 
@@ -234,7 +248,10 @@ fun VoiceTabScreen(viewModel: MainViewModel) {
 
       TalkSessionPicker(
         selectedKey = talkSessionKeyOverride,
+        sessions = talkSessions,
+        mainSessionKey = mainSessionKey,
         onSelect = { viewModel.setTalkSessionKeyOverride(it) },
+        onRefresh = { viewModel.refreshChatSessions(limit = 100) },
       )
 
       Row(
@@ -442,11 +459,24 @@ fun VoiceTabScreen(viewModel: MainViewModel) {
 @Composable
 private fun TalkSessionPicker(
   selectedKey: String,
+  sessions: List<ChatSessionEntry>,
+  mainSessionKey: String,
   onSelect: (String) -> Unit,
+  onRefresh: () -> Unit,
 ) {
   var customInput by rememberSaveable { mutableStateOf("") }
   val isDefaultSelected = selectedKey.isBlank()
   val isCustomSelected = selectedKey.isNotBlank()
+  val effectiveSelectedKey = selectedKey.ifBlank { mainSessionKey.ifBlank { "main" } }
+  val choices =
+    remember(selectedKey, sessions, mainSessionKey) {
+      resolveCompactSessionChoices(
+        currentSessionKey = effectiveSelectedKey,
+        sessions = sessions,
+        mainSessionKey = mainSessionKey,
+        maxOptions = 6,
+      )
+    }
   LaunchedEffect(selectedKey) {
     if (selectedKey.isNotBlank()) {
       customInput = selectedKey
@@ -457,8 +487,27 @@ private fun TalkSessionPicker(
     modifier = Modifier.fillMaxWidth(),
     verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
-    Text("Talk target:", style = mobileCaption1.copy(fontWeight = FontWeight.SemiBold), color = mobileTextSecondary)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Text("Talk target", style = mobileCaption1.copy(fontWeight = FontWeight.SemiBold), color = mobileTextSecondary)
+      Button(
+        onClick = onRefresh,
+        modifier = Modifier.height(30.dp),
+        shape = RoundedCornerShape(8.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = mobileSurface, contentColor = mobileTextSecondary),
+        border = BorderStroke(1.dp, mobileBorder),
+      ) {
+        Text("Refresh", style = mobileCaption1.copy(fontWeight = FontWeight.Bold))
+      }
+    }
+    Row(
+      modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
       Button(
         onClick = { onSelect("") },
         modifier = Modifier.height(34.dp),
@@ -471,21 +520,38 @@ private fun TalkSessionPicker(
           ),
         border = BorderStroke(1.dp, if (isDefaultSelected) mobileAccentBorderStrong else mobileBorderStrong),
       ) {
-        Text("Default", style = mobileCaption1.copy(fontWeight = FontWeight.Bold))
+        Text("Default", style = mobileCaption1.copy(fontWeight = FontWeight.Bold), maxLines = 1)
       }
-      Button(
-        onClick = { onSelect(customInput.trim()) },
-        modifier = Modifier.height(34.dp),
-        shape = RoundedCornerShape(10.dp),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-        colors =
-          ButtonDefaults.buttonColors(
-            containerColor = if (isCustomSelected) mobileAccent else mobileSurface,
-            contentColor = if (isCustomSelected) Color.White else mobileText,
-          ),
-        border = BorderStroke(1.dp, if (isCustomSelected) mobileAccentBorderStrong else mobileBorderStrong),
-      ) {
-        Text("Custom", style = mobileCaption1.copy(fontWeight = FontWeight.Bold))
+      choices
+        .filter { it.key != mainSessionKey && it.key != "main" }
+        .forEach { entry ->
+          val active = selectedKey.isNotBlank() && selectedKey == entry.key
+          Button(
+            onClick = { onSelect(entry.key) },
+            modifier = Modifier.height(34.dp),
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            colors =
+              ButtonDefaults.buttonColors(
+                containerColor = if (active) mobileAccent else mobileSurface,
+                contentColor = if (active) Color.White else mobileText,
+              ),
+            border = BorderStroke(1.dp, if (active) mobileAccentBorderStrong else mobileBorderStrong),
+          ) {
+            Text(talkSessionLabel(entry), style = mobileCaption1.copy(fontWeight = FontWeight.Bold), maxLines = 1)
+          }
+        }
+      if (isCustomSelected && choices.none { it.key == selectedKey }) {
+        Button(
+          onClick = { onSelect(selectedKey) },
+          modifier = Modifier.height(34.dp),
+          shape = RoundedCornerShape(10.dp),
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+          colors = ButtonDefaults.buttonColors(containerColor = mobileAccent, contentColor = Color.White),
+          border = BorderStroke(1.dp, mobileAccentBorderStrong),
+        ) {
+          Text("Custom", style = mobileCaption1.copy(fontWeight = FontWeight.Bold), maxLines = 1)
+        }
       }
     }
     OutlinedTextField(
@@ -523,6 +589,12 @@ private fun TalkSessionPicker(
     )
   }
 }
+
+private fun talkSessionLabel(entry: ChatSessionEntry): String =
+  entry.displayName
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?: friendlySessionName(entry.key)
 
 /**
  * Permission continuation captured before Android's runtime permission dialog suspends the action.
