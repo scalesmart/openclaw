@@ -697,16 +697,21 @@ class NodeRuntime(
   val talkModeConversation: StateFlow<List<VoiceConversationEntry>>
     get() = talkMode.conversation
 
+  private var talkSessionKeyOverride: String? = null
+
   private fun syncMainSessionKey(agentId: String?) {
     val resolvedKey = resolveNodeMainSessionKey(agentId)
-    // Always push the resolved session key into TalkMode, even when the
-    // state flow value is unchanged, so lazy TalkMode instances do not
-    // stay on the default "main" session key.
-    talkMode.setMainSessionKey(resolvedKey)
+    val talkKey = talkSessionKeyOverride?.takeIf { it.isNotBlank() } ?: resolvedKey
+    talkMode.setMainSessionKey(talkKey)
     if (_mainSessionKey.value == resolvedKey) return
     _mainSessionKey.value = resolvedKey
     chat.applyMainSessionKey(resolvedKey)
     updateHomeCanvasState()
+  }
+
+  fun setTalkSessionKeyOverride(key: String?) {
+    talkSessionKeyOverride = key?.trim()?.ifEmpty { null }
+    talkMode.setMainSessionKey(talkSessionKeyOverride ?: resolveMainSessionKey())
   }
 
   private fun updateStatus() {
@@ -1065,7 +1070,7 @@ class NodeRuntime(
       val host = manualHost.value.trim()
       val port = manualPort.value
       if (host.isEmpty() || port !in 1..65535) return null
-      return GatewayEndpoint.manual(host = host, port = port)
+      return GatewayEndpoint.manual(host = host, port = port, tls = manualTls.value)
     }
 
     val targetStableId = lastDiscoveredStableId.value.trim()
@@ -1341,6 +1346,7 @@ class NodeRuntime(
     timeoutMs: Long,
   ): VoiceE2eSliceResult {
     stopActiveVoiceSession()
+    micCapture.clearConversationForE2e()
     setVoiceCaptureMode(VoiceCaptureMode.ManualMic)
     micCapture.submitTranscribedMessage(transcript)
     awaitVoiceConversation(timeoutMs = timeoutMs) {
@@ -1361,6 +1367,7 @@ class NodeRuntime(
     timeoutMs: Long,
   ): VoiceE2eSliceResult {
     stopActiveVoiceSession()
+    talkMode.clearConversationForE2e()
     setVoiceCaptureMode(VoiceCaptureMode.TalkMode)
     talkMode.runE2eRealtimeTurn(
       userText = transcript,
@@ -1650,7 +1657,7 @@ class NodeRuntime(
       _statusText.value = "Failed: invalid manual host/port"
       return
     }
-    connect(GatewayEndpoint.manual(host = host, port = port))
+    connect(GatewayEndpoint.manual(host = host, port = port, tls = manualTls.value))
   }
 
   private fun loadStoredRoleDeviceToken(role: String): String? {

@@ -193,6 +193,9 @@ class MainViewModel(
   val talkModeConversation: StateFlow<List<VoiceConversationEntry>> =
     runtimeState(initial = emptyList()) { it.talkModeConversation }
 
+  val talkSessionKeyOverride: StateFlow<String> = prefs.talkSessionKeyOverride
+  val talkKeepScreenAwake: StateFlow<Boolean> = prefs.talkKeepScreenAwake
+
   val chatSessionKey: StateFlow<String> = runtimeState(initial = "main") { it.chatSessionKey }
   val chatSessionId: StateFlow<String?> = runtimeState(initial = null) { it.chatSessionId }
   val chatMessages: StateFlow<List<ChatMessage>> = runtimeState(initial = emptyList()) { it.chatMessages }
@@ -323,7 +326,7 @@ class MainViewModel(
       prefs.setGatewayPassword(password)
       ensureRuntime()
         .connect(
-          GatewayEndpoint.manual(host = host, port = port),
+          GatewayEndpoint.manual(host = host, port = port, tls = tls),
           NodeRuntime.GatewayConnectAuth(
             token = token.ifEmpty { null },
             bootstrapToken = bootstrapToken.ifEmpty { null },
@@ -437,6 +440,15 @@ class MainViewModel(
 
   fun setTalkModeEnabled(enabled: Boolean) {
     ensureRuntime().setTalkModeEnabled(enabled)
+  }
+
+  fun setTalkSessionKeyOverride(key: String) {
+    prefs.setTalkSessionKeyOverride(key)
+    ensureRuntime().setTalkSessionKeyOverride(key.trim().ifEmpty { null })
+  }
+
+  fun setTalkKeepScreenAwake(value: Boolean) {
+    prefs.setTalkKeepScreenAwake(value)
   }
 
   fun setSpeakerEnabled(enabled: Boolean) {

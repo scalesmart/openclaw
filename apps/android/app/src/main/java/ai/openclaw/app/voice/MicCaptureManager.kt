@@ -279,6 +279,21 @@ class MicCaptureManager(
     sendQueuedIfIdle()
   }
 
+  internal fun clearConversationForE2e() {
+    pendingRunTimeoutJob?.cancel()
+    pendingRunTimeoutJob = null
+    pendingRunId = null
+    pendingAssistantEntryId = null
+    flushedPartialTranscript = null
+    synchronized(messageQueueLock) {
+      messageQueue.clear()
+    }
+    _queuedMessages.value = emptyList()
+    _liveTranscript.value = null
+    _conversation.value = emptyList()
+    _isSending.value = false
+  }
+
   /** Handles transcription and chat events that update live voice transcript/reply state. */
   fun handleGatewayEvent(
     event: String,

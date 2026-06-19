@@ -41,6 +41,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -94,6 +95,18 @@ fun ConnectTabScreen(viewModel: MainViewModel) {
   var manualTlsInput by rememberSaveable { mutableStateOf(manualTls) }
   var passwordInput by rememberSaveable { mutableStateOf("") }
   var validationText by rememberSaveable { mutableStateOf<String?>(null) }
+  var gatewayUrlInput by rememberSaveable { mutableStateOf("") }
+  val parsedFromUrl = remember(gatewayUrlInput) {
+    val trimmed = gatewayUrlInput.trim()
+    if (trimmed.isNotEmpty()) parseGatewayEndpoint(trimmed) else null
+  }
+  LaunchedEffect(parsedFromUrl) {
+    if (parsedFromUrl != null) {
+      manualHostInput = parsedFromUrl.host
+      manualPortInput = parsedFromUrl.port.toString()
+      manualTlsInput = parsedFromUrl.tls
+    }
+  }
 
   if (pendingTrust != null) {
     val prompt = pendingTrust!!
@@ -439,6 +452,27 @@ fun ConnectTabScreen(viewModel: MainViewModel) {
               EndpointPreview(endpoint = setupResolvedEndpoint)
             }
           } else {
+            Text("Gateway URL", style = mobileCaption1.copy(fontWeight = FontWeight.SemiBold), color = mobileTextSecondary)
+            OutlinedTextField(
+              value = gatewayUrlInput,
+              onValueChange = {
+                gatewayUrlInput = it
+                validationText = null
+              },
+              placeholder = { Text("wss://remote.example.com:18790", style = mobileBody, color = mobileTextTertiary) },
+              modifier = Modifier.fillMaxWidth(),
+              singleLine = true,
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+              textStyle = mobileBody.copy(fontFamily = FontFamily.Monospace, color = mobileText),
+              shape = RoundedCornerShape(14.dp),
+              colors = outlinedColors(),
+            )
+            if (parsedFromUrl != null) {
+              Text("Parsed: ${parsedFromUrl.displayUrl}", style = mobileCaption1, color = mobileSuccess)
+            } else if (gatewayUrlInput.isNotBlank()) {
+              Text("Enter a valid wss:// or ws:// URL", style = mobileCaption1, color = mobileWarning)
+            }
+
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               QuickFillChip(
                 label = "Android Emulator",
@@ -446,6 +480,7 @@ fun ConnectTabScreen(viewModel: MainViewModel) {
                   manualHostInput = "10.0.2.2"
                   manualPortInput = "18789"
                   manualTlsInput = false
+                  gatewayUrlInput = ""
                   validationText = null
                 },
               )
@@ -455,6 +490,7 @@ fun ConnectTabScreen(viewModel: MainViewModel) {
                   manualHostInput = "127.0.0.1"
                   manualPortInput = "18789"
                   manualTlsInput = false
+                  gatewayUrlInput = ""
                   validationText = null
                 },
               )

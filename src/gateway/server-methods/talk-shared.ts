@@ -109,6 +109,29 @@ function getVoiceCallRealtimeConfig(config: OpenClawConfig): {
   return getVoiceCallProviderConfig(config, "realtime");
 }
 
+function getTalkRealtimeTranscriptionConfig(config: OpenClawConfig): {
+  provider?: string;
+  providers?: Record<string, RealtimeTranscriptionProviderConfig>;
+  model?: string;
+} {
+  const talkRealtime = getRecord(config.talk?.realtime);
+  const providerConfigsRaw = getRecord(talkRealtime?.providers);
+  const providers: Record<string, RealtimeTranscriptionProviderConfig> = {};
+  if (providerConfigsRaw) {
+    for (const [providerId, providerConfig] of Object.entries(providerConfigsRaw)) {
+      const record = getRecord(providerConfig);
+      if (record) {
+        providers[providerId] = record as RealtimeTranscriptionProviderConfig;
+      }
+    }
+  }
+  return {
+    provider: normalizeOptionalString(talkRealtime?.provider),
+    providers: Object.keys(providers).length > 0 ? providers : undefined,
+    model: normalizeOptionalString(talkRealtime?.model),
+  };
+}
+
 export function getVoiceCallStreamingConfig(config: OpenClawConfig): {
   provider?: string;
   providers?: Record<string, RealtimeTranscriptionProviderConfig>;
@@ -205,8 +228,19 @@ export function buildTalkRealtimeConfig(config: OpenClawConfig, requestedProvide
 
 export function buildTalkTranscriptionConfig(config: OpenClawConfig, requestedProvider?: string) {
   const streamingConfig = getVoiceCallStreamingConfig(config);
-  const provider = normalizeOptionalString(requestedProvider) ?? streamingConfig.provider;
-  const providerConfigs = streamingConfig.providers ?? {};
+  const talkRealtimeConfig = getTalkRealtimeTranscriptionConfig(config);
+  const singleTalkRealtimeProvider = normalizeOptionalString(
+    singleRecordKey(talkRealtimeConfig.providers),
+  );
+  const provider =
+    normalizeOptionalString(requestedProvider) ??
+    streamingConfig.provider ??
+    talkRealtimeConfig.provider ??
+    singleTalkRealtimeProvider;
+  const providerConfigs = {
+    ...talkRealtimeConfig.providers,
+    ...streamingConfig.providers,
+  };
   const voiceModelDefault = resolveConfiguredVoiceModelDefaultRef({
     config,
     provider,
@@ -216,7 +250,7 @@ export function buildTalkTranscriptionConfig(config: OpenClawConfig, requestedPr
   return {
     provider: provider ?? voiceModelDefault?.provider,
     providers: providerConfigs,
-    model: voiceModelDefault?.model,
+    model: voiceModelDefault?.model ?? talkRealtimeConfig.model,
   };
 }
 

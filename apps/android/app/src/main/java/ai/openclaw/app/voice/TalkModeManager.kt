@@ -510,6 +510,21 @@ class TalkModeManager internal constructor(
     handleGatewayEvent("talk.event", realtimeTranscriptPayload(sessionId = sessionId, role = "assistant", text = assistantText))
   }
 
+  internal fun clearConversationForE2e() {
+    pendingRunId = null
+    pendingFinal = null
+    realtimeUserEntryId = null
+    realtimeUserEntryAwaitingFinal = false
+    realtimeUserEntryAwaitingFinalStartedAtMs = null
+    realtimeAssistantEntryId = null
+    synchronized(completedRunsLock) {
+      completedRunStates.clear()
+      completedRunTexts.clear()
+    }
+    _lastAssistantText.value = null
+    _conversation.value = emptyList()
+  }
+
   /** Enables or disables local assistant audio playback and stops active audio when disabled. */
   fun setPlaybackEnabled(enabled: Boolean) {
     if (playbackEnabled == enabled) return

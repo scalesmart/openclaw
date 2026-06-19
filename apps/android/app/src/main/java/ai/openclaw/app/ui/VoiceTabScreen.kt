@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -49,7 +50,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -58,13 +63,16 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -100,6 +108,8 @@ fun VoiceTabScreen(viewModel: MainViewModel) {
   val talkModeListening by viewModel.talkModeListening.collectAsState()
   val talkModeSpeaking by viewModel.talkModeSpeaking.collectAsState()
   val talkModeConversation by viewModel.talkModeConversation.collectAsState()
+  val talkSessionKeyOverride by viewModel.talkSessionKeyOverride.collectAsState()
+  val talkKeepScreenAwake by viewModel.talkKeepScreenAwake.collectAsState()
 
   val activeConversation = if (voiceCaptureMode == VoiceCaptureMode.TalkMode) talkModeConversation else micConversation
   val hasStreamingAssistant = activeConversation.any { it.role == VoiceConversationRole.Assistant && it.isStreaming }
@@ -220,6 +230,30 @@ fun VoiceTabScreen(viewModel: MainViewModel) {
             color = mobileText,
           )
         }
+      }
+
+      TalkSessionPicker(
+        selectedKey = talkSessionKeyOverride,
+        onSelect = { viewModel.setTalkSessionKeyOverride(it) },
+      )
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text("Keep awake", style = mobileCallout, color = mobileTextSecondary)
+        Switch(
+          checked = talkKeepScreenAwake,
+          onCheckedChange = { viewModel.setTalkKeepScreenAwake(it) },
+          colors =
+            SwitchDefaults.colors(
+              checkedTrackColor = mobileAccent,
+              uncheckedTrackColor = mobileBorderStrong,
+              checkedThumbColor = Color.White,
+              uncheckedThumbColor = Color.White,
+            ),
+        )
       }
 
       // Mic button with input-reactive ring + speaker toggle
@@ -402,6 +436,91 @@ fun VoiceTabScreen(viewModel: MainViewModel) {
         }
       }
     }
+  }
+}
+
+@Composable
+private fun TalkSessionPicker(
+  selectedKey: String,
+  onSelect: (String) -> Unit,
+) {
+  var customInput by rememberSaveable { mutableStateOf("") }
+  val isDefaultSelected = selectedKey.isBlank()
+  val isCustomSelected = selectedKey.isNotBlank()
+  LaunchedEffect(selectedKey) {
+    if (selectedKey.isNotBlank()) {
+      customInput = selectedKey
+    }
+  }
+
+  Column(
+    modifier = Modifier.fillMaxWidth(),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+  ) {
+    Text("Talk target:", style = mobileCaption1.copy(fontWeight = FontWeight.SemiBold), color = mobileTextSecondary)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      Button(
+        onClick = { onSelect("") },
+        modifier = Modifier.height(34.dp),
+        shape = RoundedCornerShape(10.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+        colors =
+          ButtonDefaults.buttonColors(
+            containerColor = if (isDefaultSelected) mobileAccent else mobileSurface,
+            contentColor = if (isDefaultSelected) Color.White else mobileText,
+          ),
+        border = BorderStroke(1.dp, if (isDefaultSelected) mobileAccentBorderStrong else mobileBorderStrong),
+      ) {
+        Text("Default", style = mobileCaption1.copy(fontWeight = FontWeight.Bold))
+      }
+      Button(
+        onClick = { onSelect(customInput.trim()) },
+        modifier = Modifier.height(34.dp),
+        shape = RoundedCornerShape(10.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+        colors =
+          ButtonDefaults.buttonColors(
+            containerColor = if (isCustomSelected) mobileAccent else mobileSurface,
+            contentColor = if (isCustomSelected) Color.White else mobileText,
+          ),
+        border = BorderStroke(1.dp, if (isCustomSelected) mobileAccentBorderStrong else mobileBorderStrong),
+      ) {
+        Text("Custom", style = mobileCaption1.copy(fontWeight = FontWeight.Bold))
+      }
+    }
+    OutlinedTextField(
+      value = customInput,
+      onValueChange = { customInput = it },
+      placeholder = { Text("Optional session key", style = mobileBody, color = mobileTextTertiary) },
+      modifier = Modifier.fillMaxWidth(),
+      singleLine = true,
+      keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+      textStyle = mobileBody.copy(fontFamily = FontFamily.Monospace, color = mobileText),
+      shape = RoundedCornerShape(14.dp),
+      colors =
+        OutlinedTextFieldDefaults.colors(
+          focusedContainerColor = mobileSurface,
+          unfocusedContainerColor = mobileSurface,
+          focusedBorderColor = mobileAccent,
+          unfocusedBorderColor = mobileBorder,
+          focusedTextColor = mobileText,
+          unfocusedTextColor = mobileText,
+          cursorColor = mobileAccent,
+        ),
+      trailingIcon = {
+        if (customInput.isNotBlank() && customInput.trim() != selectedKey) {
+          Button(
+            onClick = { onSelect(customInput.trim()) },
+            modifier = Modifier.height(30.dp).padding(end = 4.dp),
+            shape = RoundedCornerShape(8.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = mobileAccent, contentColor = Color.White),
+          ) {
+            Text("Set", style = mobileCaption1.copy(fontWeight = FontWeight.Bold))
+          }
+        }
+      },
+    )
   }
 }
 

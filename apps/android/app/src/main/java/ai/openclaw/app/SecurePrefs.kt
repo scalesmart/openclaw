@@ -81,6 +81,14 @@ class SecurePrefs(
   private val _preventSleep = MutableStateFlow(plainPrefs.getBoolean("screen.preventSleep", true))
   val preventSleep: StateFlow<Boolean> = _preventSleep
 
+  private val _talkSessionKeyOverride =
+    MutableStateFlow(plainPrefs.getString("talk.sessionKeyOverride", "") ?: "")
+  val talkSessionKeyOverride: StateFlow<String> = _talkSessionKeyOverride
+
+  private val _talkKeepScreenAwake =
+    MutableStateFlow(plainPrefs.getBoolean("talk.keepScreenAwake", true))
+  val talkKeepScreenAwake: StateFlow<Boolean> = _talkKeepScreenAwake
+
   private val _manualEnabled =
     MutableStateFlow(plainPrefs.getBoolean("gateway.manual.enabled", false))
   val manualEnabled: StateFlow<Boolean> = _manualEnabled
@@ -216,6 +224,16 @@ class SecurePrefs(
   fun setPreventSleep(value: Boolean) {
     plainPrefs.edit { putBoolean("screen.preventSleep", value) }
     _preventSleep.value = value
+  }
+
+  fun setTalkSessionKeyOverride(value: String) {
+    plainPrefs.edit { putString("talk.sessionKeyOverride", value) }
+    _talkSessionKeyOverride.value = value
+  }
+
+  fun setTalkKeepScreenAwake(value: Boolean) {
+    plainPrefs.edit { putBoolean("talk.keepScreenAwake", value) }
+    _talkKeepScreenAwake.value = value
   }
 
   fun setManualEnabled(value: Boolean) {

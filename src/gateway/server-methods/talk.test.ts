@@ -892,6 +892,64 @@ describe("talk.session unified handlers", () => {
     });
   });
 
+  it("falls back to talk.realtime provider config for transcription sessions", async () => {
+    const provider = {
+      id: "openai",
+      label: "OpenAI Realtime Transcription",
+      aliases: ["openai-realtime"],
+      defaultModel: "gpt-4o-transcribe",
+      models: ["gpt-4o-transcribe", "gpt-4o-mini-transcribe"],
+      autoSelectOrder: 1,
+      resolveConfig: vi.fn(({ rawConfig }) => rawConfig),
+      isConfigured: vi.fn(({ providerConfig }) => providerConfig.apiKey === "openai-key"),
+      createSession: vi.fn(),
+    };
+    mocks.listRealtimeTranscriptionProviders.mockReturnValue([provider] as never);
+    mocks.createTalkTranscriptionRelaySession.mockReturnValue({
+      provider: "openai",
+      mode: "transcription",
+      transport: "gateway-relay",
+      transcriptionSessionId: "stt-talk-realtime-1",
+      audio: { inputEncoding: "g711_ulaw", inputSampleRateHz: 8000 },
+      expiresAt: 1_797_986_400,
+    });
+
+    const respond = vi.fn();
+    await talkHandlers["talk.session.create"]({
+      req: { type: "req", id: "1", method: "talk.session.create" },
+      params: { mode: "transcription" },
+      client: { connId: "conn-1" } as never,
+      isWebchatConnect: () => false,
+      respond: respond as never,
+      context: {
+        getRuntimeConfig: () =>
+          ({
+            talk: {
+              realtime: {
+                provider: "openai",
+                providers: { openai: { apiKey: "openai-key" } },
+                model: "gpt-4o-mini-transcribe",
+              },
+            },
+          }) as OpenClawConfig,
+      } as never,
+    });
+
+    expectRespondOk(respond, {
+      sessionId: "stt-talk-realtime-1",
+      mode: "transcription",
+      transport: "gateway-relay",
+    });
+    const createInput = mockCallArg(mocks.createTalkTranscriptionRelaySession) as Record<
+      string,
+      unknown
+    >;
+    expectRecordFields(createInput.providerConfig, {
+      apiKey: "openai-key",
+      model: "gpt-4o-mini-transcribe",
+    });
+  });
+
   it("creates and controls managed-room sessions through the unified API", async () => {
     const broadcastToConnIds = vi.fn();
     const createRespond = vi.fn();
