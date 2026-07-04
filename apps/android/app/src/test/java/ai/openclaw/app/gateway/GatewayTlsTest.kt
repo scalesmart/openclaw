@@ -11,6 +11,15 @@ import kotlin.concurrent.thread
 
 class GatewayTlsTest {
   @Test
+  fun manualGatewayEndpoint_preservesTlsSelection() {
+    val cleartext = GatewayEndpoint.manual(host = "gateway.local", port = 18789)
+    val secure = GatewayEndpoint.manual(host = "gateway.example.com", port = 443, tls = true)
+
+    assertEquals(false, cleartext.tlsEnabled)
+    assertEquals(true, secure.tlsEnabled)
+  }
+
+  @Test
   fun probeGatewayTlsFingerprint_reportsHandshakeTimeoutAfterTcpConnect() =
     runBlocking {
       TcpTestServer { socket ->
